@@ -39,6 +39,20 @@ mellea = ["mellea[litellm,hf]"]
 
 datasets = ["datasets>=4.0.0"]
 
+# interface layer (interface/)
+interface = [
+    "httpx==0.29.0",
+    "PyYAML==6.0.5",
+    "jsonschema==4.26.0",
+    "openapi-spec-validator==0.9.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+markers = [
+    "integration: needs a running MOD-12 container (MOD12_BASE_URL, MOD12_TOKEN)",
+]
+
 [tool.setuptools.package-data]
 codehelm = ["assets/model_config.yaml"]
 
