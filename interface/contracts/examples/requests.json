@@ -1,0 +1,881 @@
+{
+  "_note": "Examples for IF-0032 / SC-0032 v1.0-draft. Identifiers, refs, profile names, decision ids and required_actions values are illustrative; real formats are set by MOD-04, MOD-13 and MOD-12. Every body in valid_* sections must validate against the schema named in the section; every body in invalid_* sections must fail it (see tests/test_interface/test_contract_if0032.py).",
+  "valid_requests": {
+    "mod02_finding_supplied_tests": {
+      "description": "Case 2: end-user tests supplied, run by MOD-07. Source by reference.",
+      "body": {
+        "schema_version": "v1.0-draft",
+        "remediation_id": "rem-wf-7f3a-0001",
+        "run_id": "secqdevops-run-7f3a",
+        "context": {
+          "environment": "integration",
+          "pilot": "integration-pilot",
+          "assurance_profile": "integration",
+          "release_id": "rel-2026.12.1",
+          "lifecycle_stage": "TEST"
+        },
+        "trigger": {
+          "type": "MOD02_FINDING",
+          "finding_refs": ["mod13:evidence:finding:qc-0001"],
+          "origin_stage": "CODE",
+          "observed_at": "2026-12-11T09:55:00Z"
+        },
+        "candidate": {
+          "type": "SINGLE_FILE_PYTHON",
+          "source_ref": {
+            "uri": "mod13:artefact:source:7f3a",
+            "revision": "9c1d2e4",
+            "path": "src/circuits/adder.py"
+          },
+          "digest": "sha256:f6174ed4a0c7abd6f002ee7de4b9d210865d92ced2eab11365420b84595b436d"
+        },
+        "requested_action": "REPAIR_SOURCE",
+        "validation_profile": "python-supplied-tests",
+        "evidence_refs": ["mod13:evidence:testreport:0007"],
+        "constraints": {"max_iterations": 3, "timeout_s": 300}
+      }
+    },
+    "gate_fail": {
+      "description": "A MOD-04 gate returned FAIL. gate_id and policy_decision_ref (AR-0039) are required for GATE_FAIL.",
+      "body": {
+        "schema_version": "v1.0-draft",
+        "remediation_id": "rem-wf-7f3a-0002",
+        "run_id": "secqdevops-run-7f3a",
+        "context": {
+          "environment": "integration",
+          "pilot": "integration-pilot",
+          "assurance_profile": "integration",
+          "lifecycle_stage": "TEST"
+        },
+        "trigger": {
+          "type": "GATE_FAIL",
+          "finding_refs": [],
+          "origin_stage": "TEST",
+          "observed_at": "2026-12-11T09:56:00Z",
+          "gate_id": "TEST-G01",
+          "policy_decision_ref": "mock:ar-0039:test-g01:run-7f3a"
+        },
+        "candidate": {
+          "type": "SINGLE_FILE_PYTHON",
+          "source_ref": {
+            "uri": "mod13:artefact:source:7f3a",
+            "revision": "9c1d2e4",
+            "path": "src/circuits/adder.py"
+          },
+          "digest": "sha256:f6174ed4a0c7abd6f002ee7de4b9d210865d92ced2eab11365420b84595b436d"
+        },
+        "requested_action": "REPAIR_SOURCE",
+        "validation_profile": "python-supplied-tests"
+      }
+    },
+    "operate_triggered_mod06_finding": {
+      "description": "OPERATE-triggered. The candidate is the source revision of the deployed version. origin_stage is OPERATE; the execution stage is CODE and is what MOD-12 would see. The result re-enters at CODE through MOD-04.",
+      "body": {
+        "schema_version": "v1.0-draft",
+        "remediation_id": "rem-wf-op-91b2-0001",
+        "run_id": "secqdevops-op-91b2",
+        "context": {
+          "environment": "integration",
+          "pilot": "integration-pilot",
+          "assurance_profile": "integration",
+          "release_id": "rel-2026.11.4",
+          "lifecycle_stage": "CODE"
+        },
+        "trigger": {
+          "type": "MOD06_FINDING",
+          "finding_refs": ["mod13:alertrec:0042"],
+          "origin_stage": "OPERATE",
+          "observed_at": "2026-12-11T08:30:00Z"
+        },
+        "candidate": {
+          "type": "SINGLE_FILE_PYTHON",
+          "source_ref": {
+            "uri": "mod13:artefact:source:deployed-rel-2026.11.4",
+            "revision": "4be07aa",
+            "path": "src/services/estimator.py"
+          },
+          "digest": "sha256:a713258087e1a537ce09d6aa722196a9821efc6603f1bca1af10695bd48efbd9"
+        },
+        "requested_action": "REPAIR_SOURCE",
+        "validation_profile": "python-syntax-static"
+      }
+    },
+    "static_profile_inline_dev": {
+      "description": "Case 1: no tests, syntax and static rules only. Inline content, development workflow only; the digest is the sha256 of the content bytes.",
+      "body": {
+        "schema_version": "v1.0-draft",
+        "remediation_id": "rem-dev-0003-static",
+        "run_id": "secqdevops-dev-0003",
+        "context": {
+          "environment": "integration",
+          "pilot": "integration-pilot",
+          "assurance_profile": "integration",
+          "lifecycle_stage": "TEST"
+        },
+        "trigger": {
+          "type": "QUALITY_CHECK",
+          "finding_refs": ["mod13:evidence:finding:lint-0003"],
+          "origin_stage": "CODE",
+          "observed_at": "2026-12-11T09:57:00Z"
+        },
+        "candidate": {
+          "type": "SINGLE_FILE_PYTHON",
+          "content": "def add(a, b)\n    return a + b\n",
+          "digest": "sha256:f6174ed4a0c7abd6f002ee7de4b9d210865d92ced2eab11365420b84595b436d"
+        },
+        "requested_action": "REPAIR_SOURCE",
+        "validation_profile": "python-syntax-static"
+      }
+    }
+  },
+  "invalid_requests": {
+    "missing_validation_profile": {
+      "violates": "validation_profile is required",
+      "service_error": "REQUEST_VALIDATION_ERROR",
+      "patch": {"remove": ["validation_profile"]}
+    },
+    "unsupported_candidate_type": {
+      "violates": "candidate.type enum has only SINGLE_FILE_PYTHON (service reports CANDIDATE_UNSUPPORTED)",
+      "service_error": "CANDIDATE_UNSUPPORTED",
+      "patch": {"set": {"candidate.type": "REPO_REVISION"}}
+    },
+    "path_traversal": {
+      "violates": "source_ref.path must be relative with no '..'",
+      "service_error": "REQUEST_VALIDATION_ERROR",
+      "patch": {"set": {"candidate.source_ref.path": "../secrets/adder.py"}}
+    },
+    "absolute_path": {
+      "violates": "source_ref.path must be relative",
+      "service_error": "REQUEST_VALIDATION_ERROR",
+      "patch": {"set": {"candidate.source_ref.path": "/etc/adder.py"}}
+    },
+    "not_python_path": {
+      "violates": "source_ref.path must end in .py",
+      "service_error": "REQUEST_VALIDATION_ERROR",
+      "patch": {"set": {"candidate.source_ref.path": "src/circuits/adder.qasm"}}
+    },
+    "bad_digest_format": {
+      "violates": "digest must be sha256:<64 lowercase hex>",
+      "service_error": "REQUEST_VALIDATION_ERROR",
+      "patch": {"set": {"candidate.digest": "sha256:ABC"}}
+    },
+    "candidate_without_source": {
+      "violates": "candidate needs source_ref or content",
+      "service_error": "REQUEST_VALIDATION_ERROR",
+      "patch": {"remove": ["candidate.source_ref"]}
+    },
+    "request_tries_to_skip_policy": {
+      "violates": "unknown fields are rejected; no request field may disable or bypass the MOD-12 evaluation",
+      "service_error": "REQUEST_VALIDATION_ERROR",
+      "patch": {"set": {"skip_policy": true}}
+    },
+    "wrong_schema_version": {
+      "violates": "schema_version must be v1.0-draft",
+      "service_error": "REQUEST_VALIDATION_ERROR",
+      "patch": {"set": {"schema_version": "v2.0"}}
+    },
+    "execution_stage_operate": {
+      "violates": "context.lifecycle_stage is the execution stage (CODE or TEST), never OPERATE",
+      "service_error": "REQUEST_VALIDATION_ERROR",
+      "patch": {"set": {"context.lifecycle_stage": "OPERATE"}}
+    },
+    "finding_trigger_without_refs": {
+      "violates": "a non-GATE_FAIL trigger needs at least one finding_ref",
+      "service_error": "REQUEST_VALIDATION_ERROR",
+      "patch": {"set": {"trigger.finding_refs": []}}
+    },
+    "constraint_zero_iterations": {
+      "violates": "constraints.max_iterations must be at least 1",
+      "service_error": "REQUEST_VALIDATION_ERROR",
+      "patch": {"set": {"constraints.max_iterations": 0}}
+    }
+  },
+  "invalid_requests_base": "mod02_finding_supplied_tests",
+  "invalid_gate_fail_requests": {
+    "gate_fail_without_gate_id": {
+      "violates": "GATE_FAIL requires gate_id and policy_decision_ref",
+      "service_error": "REQUEST_VALIDATION_ERROR",
+      "patch": {"remove": ["trigger.gate_id"]}
+    }
+  },
+  "authorization_requests": {
+    "valid": {
+      "approval": {
+        "description": "PROVISIONAL (Q-M4-7). Approval or exception references registered in MOD-13.",
+        "body": {
+          "authorization_id": "auth-wf-7f3a-0001",
+          "approval_refs": ["mod13:evidence:approval:0011"]
+        }
+      },
+      "approval_with_evidx": {
+        "description": "Optional EVIDX created by MOD-04 (IF-0072), only if MOD-12 or MOD-13 require one.",
+        "body": {
+          "authorization_id": "auth-wf-7f3a-0002",
+          "approval_refs": ["mod13:evidence:approval:0012"],
+          "evidx_id": "mock:evidx:remediation:apply-config:r1"
+        }
+      }
+    },
+    "invalid": {
+      "no_approval_refs": {
+        "violates": "approval_refs needs at least one reference",
+        "body": {"authorization_id": "auth-wf-7f3a-0003", "approval_refs": []}
+      },
+      "unknown_field": {
+        "violates": "unknown fields are rejected",
+        "body": {
+          "authorization_id": "auth-wf-7f3a-0004",
+          "approval_refs": ["mod13:evidence:approval:0013"],
+          "force": true
+        }
+      }
+    }
+  },
+  "valid_results": {
+    "accepted": {
+      "description": "202 response to a new submit.",
+      "body": {
+        "schema_version": "v1.0-draft",
+        "remediation_id": "rem-wf-7f3a-0001",
+        "run_id": "secqdevops-run-7f3a",
+        "status": "ACCEPTED",
+        "validation_state": null,
+        "validation_level": null,
+        "policy_state": "NOT_EVALUATED",
+        "patch_disposition": "NONE",
+        "unresolved": true,
+        "created_at": "2026-12-11T10:00:00Z",
+        "updated_at": "2026-12-11T10:00:00Z"
+      }
+    },
+    "running": {
+      "description": "Repair loop in progress. Not yet terminal, so unresolved.",
+      "body": {
+        "schema_version": "v1.0-draft",
+        "remediation_id": "rem-wf-7f3a-0001",
+        "run_id": "secqdevops-run-7f3a",
+        "status": "RUNNING",
+        "validation_state": null,
+        "validation_level": null,
+        "policy_state": "NOT_EVALUATED",
+        "patch_disposition": "NONE",
+        "unresolved": true,
+        "created_at": "2026-12-11T10:00:00Z",
+        "updated_at": "2026-12-11T10:00:20Z"
+      }
+    },
+    "remediated_review_only": {
+      "description": "Repaired with supplied tests (TESTED_LOCAL); PROPOSE admissible. The patch is a proposal for review; there is no apply_ref yet.",
+      "body": {
+        "schema_version": "v1.0-draft",
+        "remediation_id": "rem-wf-7f3a-0001",
+        "run_id": "secqdevops-run-7f3a",
+        "status": "REMEDIATED",
+        "validation_state": {
+          "passed": true,
+          "validators": [
+            {"name": "syntax", "passed": true},
+            {"name": "supplied-test", "passed": true}
+          ],
+          "remaining_failures": []
+        },
+        "validation_level": "TESTED_LOCAL",
+        "policy_state": "PROPOSE_ADMISSIBLE",
+        "policy_outcomes": [
+          {
+            "mode": "PROPOSE",
+            "decision": "PASS",
+            "decision_id": "mock:decision:0001",
+            "ar_0039_ref": "mock:ar-0039:0001",
+            "policy_pack_version": "0.7.0",
+            "required_actions": [],
+            "error_code": null,
+            "evaluated_at": "2026-12-11T10:01:10Z"
+          }
+        ],
+        "patch_disposition": "REVIEW_ONLY",
+        "patch_ref": "mod13:evidence:patch:0001",
+        "evidence_refs": [
+          "mod13:evidence:report:0001",
+          "mod13:evidence:patch:0001",
+          "mod13:evidence:state:0001"
+        ],
+        "unresolved": true,
+        "digests": {
+          "original": "sha256:f6174ed4a0c7abd6f002ee7de4b9d210865d92ced2eab11365420b84595b436d",
+          "repaired": "sha256:ba1a531f581d2e6094e978ed6f7aca7a8d92eeb62c6e7ad73ee692f7f18bc772",
+          "patch": "sha256:57af8159cadfa86a590ac0b612e1c85c038d8ce17858a21d7d4591ff4ed0aa55"
+        },
+        "termination_reason": "all mandatory validators passed after 1 repair(s)",
+        "strategy": "Feedback",
+        "attempts": [
+          {
+            "index": 0,
+            "candidate_digest": "sha256:f6174ed4a0c7abd6f002ee7de4b9d210865d92ced2eab11365420b84595b436d",
+            "passed": false,
+            "failure_info": "SyntaxError: expected ':'"
+          },
+          {
+            "index": 1,
+            "candidate_digest": "sha256:ba1a531f581d2e6094e978ed6f7aca7a8d92eeb62c6e7ad73ee692f7f18bc772",
+            "passed": true,
+            "failure_info": null
+          }
+        ],
+        "created_at": "2026-12-11T10:00:00Z",
+        "updated_at": "2026-12-11T10:01:12Z"
+      }
+    },
+    "remediated_static_review_only": {
+      "description": "Case 1: no tests, STATIC. Policy may admit PROPOSE, but the patch can only be REVIEW_ONLY and the finding stays unresolved (DEC-015).",
+      "body": {
+        "schema_version": "v1.0-draft",
+        "remediation_id": "rem-dev-0003-static",
+        "run_id": "secqdevops-dev-0003",
+        "status": "REMEDIATED",
+        "validation_state": {
+          "passed": true,
+          "validators": [
+            {"name": "syntax", "passed": true},
+            {"name": "static-rules", "passed": true}
+          ],
+          "remaining_failures": []
+        },
+        "validation_level": "STATIC",
+        "policy_state": "PROPOSE_ADMISSIBLE",
+        "policy_outcomes": [
+          {
+            "mode": "PROPOSE",
+            "decision": "PASS",
+            "decision_id": "mock:decision:0003",
+            "ar_0039_ref": "mock:ar-0039:0003",
+            "policy_pack_version": "0.7.0",
+            "required_actions": [],
+            "error_code": null,
+            "evaluated_at": "2026-12-11T10:02:10Z"
+          }
+        ],
+        "patch_disposition": "REVIEW_ONLY",
+        "patch_ref": "mod13:evidence:patch:0003",
+        "evidence_refs": ["mod13:evidence:report:0003", "mod13:evidence:patch:0003"],
+        "unresolved": true,
+        "digests": {
+          "original": "sha256:f6174ed4a0c7abd6f002ee7de4b9d210865d92ced2eab11365420b84595b436d",
+          "repaired": "sha256:ba1a531f581d2e6094e978ed6f7aca7a8d92eeb62c6e7ad73ee692f7f18bc772",
+          "patch": "sha256:57af8159cadfa86a590ac0b612e1c85c038d8ce17858a21d7d4591ff4ed0aa55"
+        },
+        "termination_reason": "all mandatory validators passed after 1 repair(s)",
+        "strategy": "Feedback",
+        "attempts": [
+          {
+            "index": 0,
+            "candidate_digest": "sha256:f6174ed4a0c7abd6f002ee7de4b9d210865d92ced2eab11365420b84595b436d",
+            "passed": false,
+            "failure_info": "SyntaxError: expected ':'"
+          },
+          {
+            "index": 1,
+            "candidate_digest": "sha256:ba1a531f581d2e6094e978ed6f7aca7a8d92eeb62c6e7ad73ee692f7f18bc772",
+            "passed": true,
+            "failure_info": null
+          }
+        ],
+        "created_at": "2026-12-11T10:02:00Z",
+        "updated_at": "2026-12-11T10:02:12Z"
+      }
+    },
+    "remediated_apply_admissible": {
+      "description": "After an authorization, APPLY is PASS. Only here may MOD-04 re-introduce apply_ref. unresolved is false.",
+      "body": {
+        "schema_version": "v1.0-draft",
+        "remediation_id": "rem-wf-7f3a-0001",
+        "run_id": "secqdevops-run-7f3a",
+        "status": "REMEDIATED",
+        "validation_state": {
+          "passed": true,
+          "validators": [
+            {"name": "syntax", "passed": true},
+            {"name": "supplied-test", "passed": true}
+          ],
+          "remaining_failures": []
+        },
+        "validation_level": "TESTED_LOCAL",
+        "policy_state": "APPLY_ADMISSIBLE",
+        "policy_outcomes": [
+          {
+            "mode": "PROPOSE",
+            "decision": "PASS",
+            "decision_id": "mock:decision:0001",
+            "ar_0039_ref": "mock:ar-0039:0001",
+            "policy_pack_version": "0.7.0",
+            "required_actions": [],
+            "error_code": null,
+            "evaluated_at": "2026-12-11T10:01:10Z"
+          },
+          {
+            "mode": "APPLY",
+            "decision": "PASS",
+            "decision_id": "mock:decision:0002",
+            "ar_0039_ref": "mock:ar-0039:0002",
+            "policy_pack_version": "0.7.0",
+            "required_actions": [],
+            "error_code": null,
+            "evaluated_at": "2026-12-11T10:20:05Z"
+          }
+        ],
+        "patch_disposition": "APPLICABLE",
+        "patch_ref": "mod13:evidence:patch:0001",
+        "apply_ref": "mod13:evidence:apply:0001",
+        "evidence_refs": [
+          "mod13:evidence:report:0001",
+          "mod13:evidence:patch:0001",
+          "mod13:evidence:state:0001",
+          "mod13:evidence:state:0002"
+        ],
+        "unresolved": false,
+        "digests": {
+          "original": "sha256:f6174ed4a0c7abd6f002ee7de4b9d210865d92ced2eab11365420b84595b436d",
+          "repaired": "sha256:ba1a531f581d2e6094e978ed6f7aca7a8d92eeb62c6e7ad73ee692f7f18bc772",
+          "patch": "sha256:57af8159cadfa86a590ac0b612e1c85c038d8ce17858a21d7d4591ff4ed0aa55"
+        },
+        "termination_reason": "all mandatory validators passed after 1 repair(s)",
+        "strategy": "Feedback",
+        "attempts": [
+          {
+            "index": 0,
+            "candidate_digest": "sha256:f6174ed4a0c7abd6f002ee7de4b9d210865d92ced2eab11365420b84595b436d",
+            "passed": false,
+            "failure_info": "SyntaxError: expected ':'"
+          },
+          {
+            "index": 1,
+            "candidate_digest": "sha256:ba1a531f581d2e6094e978ed6f7aca7a8d92eeb62c6e7ad73ee692f7f18bc772",
+            "passed": true,
+            "failure_info": null
+          }
+        ],
+        "created_at": "2026-12-11T10:00:00Z",
+        "updated_at": "2026-12-11T10:20:06Z"
+      }
+    },
+    "pending_approval": {
+      "description": "PROPOSE returned FAIL with an approval-type required_action (interpretation to confirm, Q-M12-12; the required_actions value is illustrative). The patch stays REVIEW_ONLY and the session waits for an authorization.",
+      "body": {
+        "schema_version": "v1.0-draft",
+        "remediation_id": "rem-wf-7f3a-0001",
+        "run_id": "secqdevops-run-7f3a",
+        "status": "REMEDIATED",
+        "validation_state": {
+          "passed": true,
+          "validators": [{"name": "syntax", "passed": true}, {"name": "supplied-test", "passed": true}],
+          "remaining_failures": []
+        },
+        "validation_level": "TESTED_LOCAL",
+        "policy_state": "PENDING_APPROVAL",
+        "policy_outcomes": [
+          {
+            "mode": "PROPOSE",
+            "decision": "FAIL",
+            "decision_id": "mock:decision:0004",
+            "ar_0039_ref": "mock:ar-0039:0004",
+            "policy_pack_version": "0.7.0",
+            "required_actions": ["approval_required"],
+            "error_code": null,
+            "evaluated_at": "2026-12-11T10:01:10Z"
+          }
+        ],
+        "patch_disposition": "REVIEW_ONLY",
+        "patch_ref": "mod13:evidence:patch:0001",
+        "evidence_refs": ["mod13:evidence:report:0001", "mod13:evidence:patch:0001"],
+        "unresolved": true,
+        "digests": {
+          "original": "sha256:f6174ed4a0c7abd6f002ee7de4b9d210865d92ced2eab11365420b84595b436d",
+          "repaired": "sha256:ba1a531f581d2e6094e978ed6f7aca7a8d92eeb62c6e7ad73ee692f7f18bc772",
+          "patch": "sha256:57af8159cadfa86a590ac0b612e1c85c038d8ce17858a21d7d4591ff4ed0aa55"
+        },
+        "created_at": "2026-12-11T10:00:00Z",
+        "updated_at": "2026-12-11T10:01:12Z"
+      }
+    },
+    "not_admissible": {
+      "description": "PROPOSE returned FAIL with no approval path. The patch stays REVIEW_ONLY (a developer may still look at it); it is never APPLICABLE. MOD-04 decides whether this stops the line.",
+      "body": {
+        "schema_version": "v1.0-draft",
+        "remediation_id": "rem-wf-7f3a-0001",
+        "run_id": "secqdevops-run-7f3a",
+        "status": "REMEDIATED",
+        "validation_state": {
+          "passed": true,
+          "validators": [{"name": "syntax", "passed": true}, {"name": "supplied-test", "passed": true}],
+          "remaining_failures": []
+        },
+        "validation_level": "TESTED_LOCAL",
+        "policy_state": "NOT_ADMISSIBLE",
+        "policy_outcomes": [
+          {
+            "mode": "PROPOSE",
+            "decision": "FAIL",
+            "decision_id": "mock:decision:0005",
+            "ar_0039_ref": "mock:ar-0039:0005",
+            "policy_pack_version": "0.7.0",
+            "required_actions": [],
+            "error_code": null,
+            "evaluated_at": "2026-12-11T10:01:10Z"
+          }
+        ],
+        "patch_disposition": "REVIEW_ONLY",
+        "patch_ref": "mod13:evidence:patch:0001",
+        "evidence_refs": ["mod13:evidence:report:0001", "mod13:evidence:patch:0001"],
+        "unresolved": true,
+        "created_at": "2026-12-11T10:00:00Z",
+        "updated_at": "2026-12-11T10:01:12Z"
+      }
+    },
+    "policy_error": {
+      "description": "MOD-12 unreachable or returned an error. Fail-closed: never an approval. Retry is possible.",
+      "body": {
+        "schema_version": "v1.0-draft",
+        "remediation_id": "rem-wf-7f3a-0001",
+        "run_id": "secqdevops-run-7f3a",
+        "status": "REMEDIATED",
+        "validation_state": {
+          "passed": true,
+          "validators": [{"name": "syntax", "passed": true}, {"name": "supplied-test", "passed": true}],
+          "remaining_failures": []
+        },
+        "validation_level": "TESTED_LOCAL",
+        "policy_state": "POLICY_ERROR",
+        "policy_outcomes": [
+          {
+            "mode": "PROPOSE",
+            "decision": null,
+            "decision_id": null,
+            "ar_0039_ref": null,
+            "policy_pack_version": null,
+            "required_actions": [],
+            "error_code": "TRANSPORT_ERROR",
+            "evaluated_at": "2026-12-11T10:01:10Z"
+          }
+        ],
+        "patch_disposition": "REVIEW_ONLY",
+        "patch_ref": "mod13:evidence:patch:0001",
+        "evidence_refs": ["mod13:evidence:report:0001", "mod13:evidence:patch:0001"],
+        "unresolved": true,
+        "created_at": "2026-12-11T10:00:00Z",
+        "updated_at": "2026-12-11T10:01:12Z"
+      }
+    },
+    "not_reproduced": {
+      "description": "Every validator in the profile passed on the original candidate. This does not mean the triggering finding is resolved; the session stays unresolved.",
+      "body": {
+        "schema_version": "v1.0-draft",
+        "remediation_id": "rem-wf-op-91b2-0001",
+        "run_id": "secqdevops-op-91b2",
+        "status": "NOT_REPRODUCED",
+        "validation_state": {
+          "passed": true,
+          "validators": [{"name": "syntax", "passed": true}, {"name": "static-rules", "passed": true}],
+          "remaining_failures": []
+        },
+        "validation_level": "STATIC",
+        "policy_state": "NOT_EVALUATED",
+        "patch_disposition": "NONE",
+        "evidence_refs": ["mod13:evidence:report:0042"],
+        "unresolved": true,
+        "digests": {
+          "original": "sha256:a713258087e1a537ce09d6aa722196a9821efc6603f1bca1af10695bd48efbd9"
+        },
+        "termination_reason": "all mandatory validators passed; no repair performed",
+        "strategy": "Feedback",
+        "attempts": [
+          {
+            "index": 0,
+            "candidate_digest": "sha256:a713258087e1a537ce09d6aa722196a9821efc6603f1bca1af10695bd48efbd9",
+            "passed": true,
+            "failure_info": null
+          }
+        ],
+        "created_at": "2026-12-11T08:31:00Z",
+        "updated_at": "2026-12-11T08:31:05Z"
+      }
+    },
+    "exhausted": {
+      "description": "Iteration limit reached with validators still failing. No patch.",
+      "body": {
+        "schema_version": "v1.0-draft",
+        "remediation_id": "rem-wf-7f3a-0005",
+        "run_id": "secqdevops-run-7f3a",
+        "status": "EXHAUSTED",
+        "validation_state": {
+          "passed": false,
+          "validators": [{"name": "syntax", "passed": true}, {"name": "supplied-test", "passed": false}],
+          "remaining_failures": ["AssertionError: add(2, 2) == 4"]
+        },
+        "validation_level": "TESTED_LOCAL",
+        "policy_state": "NOT_EVALUATED",
+        "patch_disposition": "NONE",
+        "evidence_refs": ["mod13:evidence:report:0005"],
+        "unresolved": true,
+        "digests": {
+          "original": "sha256:f6174ed4a0c7abd6f002ee7de4b9d210865d92ced2eab11365420b84595b436d"
+        },
+        "termination_reason": "iteration limit (2) reached",
+        "strategy": "Feedback",
+        "attempts": [
+          {
+            "index": 0,
+            "candidate_digest": "sha256:f6174ed4a0c7abd6f002ee7de4b9d210865d92ced2eab11365420b84595b436d",
+            "passed": false,
+            "failure_info": "SyntaxError: expected ':'"
+          },
+          {
+            "index": 1,
+            "candidate_digest": "sha256:10c31ae5ed70f74e13b5559e5df03945fb9c3370ca5c6361d0728b2280348c84",
+            "passed": false,
+            "failure_info": "AssertionError: add(2, 2) == 4"
+          },
+          {
+            "index": 2,
+            "candidate_digest": "sha256:1e250db70daf08c803232a59406b6a8492096a46513e783c60ea436ff44a8247",
+            "passed": false,
+            "failure_info": "AssertionError: add(2, 2) == 4"
+          }
+        ],
+        "created_at": "2026-12-11T10:05:00Z",
+        "updated_at": "2026-12-11T10:06:30Z"
+      }
+    },
+    "no_admissible_repair": {
+      "description": "A repair attempt produced no usable candidate. No patch.",
+      "body": {
+        "schema_version": "v1.0-draft",
+        "remediation_id": "rem-wf-7f3a-0006",
+        "run_id": "secqdevops-run-7f3a",
+        "status": "NO_ADMISSIBLE_REPAIR",
+        "validation_state": {
+          "passed": false,
+          "validators": [{"name": "syntax", "passed": false}],
+          "remaining_failures": ["SyntaxError: expected ':'"]
+        },
+        "validation_level": "STATIC",
+        "policy_state": "NOT_EVALUATED",
+        "patch_disposition": "NONE",
+        "evidence_refs": ["mod13:evidence:report:0006"],
+        "unresolved": true,
+        "digests": {
+          "original": "sha256:f6174ed4a0c7abd6f002ee7de4b9d210865d92ced2eab11365420b84595b436d"
+        },
+        "termination_reason": "repair attempt 1 produced no candidate",
+        "strategy": "Feedback",
+        "attempts": [
+          {
+            "index": 0,
+            "candidate_digest": "sha256:f6174ed4a0c7abd6f002ee7de4b9d210865d92ced2eab11365420b84595b436d",
+            "passed": false,
+            "failure_info": "SyntaxError: expected ':'"
+          }
+        ],
+        "created_at": "2026-12-11T10:07:00Z",
+        "updated_at": "2026-12-11T10:07:40Z"
+      }
+    },
+    "error_evidence_unavailable": {
+      "description": "Evidence registration failed after the repair loop. No MOD-12 call was made. Retryable.",
+      "body": {
+        "schema_version": "v1.0-draft",
+        "remediation_id": "rem-wf-7f3a-0007",
+        "run_id": "secqdevops-run-7f3a",
+        "status": "ERROR",
+        "validation_state": {
+          "passed": true,
+          "validators": [{"name": "syntax", "passed": true}, {"name": "supplied-test", "passed": true}],
+          "remaining_failures": []
+        },
+        "validation_level": "TESTED_LOCAL",
+        "policy_state": "NOT_EVALUATED",
+        "patch_disposition": "NONE",
+        "unresolved": true,
+        "created_at": "2026-12-11T10:08:00Z",
+        "updated_at": "2026-12-11T10:08:50Z",
+        "error": {
+          "error_code": "EVIDENCE_UNAVAILABLE",
+          "message": "evidence registration failed; no policy evaluation was requested",
+          "remediation_id": "rem-wf-7f3a-0007",
+          "run_id": "secqdevops-run-7f3a",
+          "retryable": true
+        }
+      }
+    },
+    "cancelled": {
+      "description": "Cancelled by MOD-04. The only terminal state other than an applicable patch that is not unresolved.",
+      "body": {
+        "schema_version": "v1.0-draft",
+        "remediation_id": "rem-wf-7f3a-0008",
+        "run_id": "secqdevops-run-7f3a",
+        "status": "CANCELLED",
+        "validation_state": null,
+        "validation_level": null,
+        "policy_state": "NOT_EVALUATED",
+        "patch_disposition": "NONE",
+        "unresolved": false,
+        "created_at": "2026-12-11T10:09:00Z",
+        "updated_at": "2026-12-11T10:09:30Z"
+      }
+    }
+  },
+  "invalid_results": {
+    "static_with_applicable": {
+      "violates": "APPLICABLE requires validation_level other than STATIC (DEC-015)",
+      "base": "remediated_apply_admissible",
+      "patch": {"set": {"validation_level": "STATIC"}}
+    },
+    "applicable_without_apply_ref": {
+      "violates": "APPLICABLE requires apply_ref",
+      "base": "remediated_apply_admissible",
+      "patch": {"remove": ["apply_ref"]}
+    },
+    "apply_ref_with_review_only": {
+      "violates": "apply_ref exists only when patch_disposition is APPLICABLE",
+      "base": "remediated_review_only",
+      "patch": {"set": {"apply_ref": "mod13:evidence:apply:0001"}}
+    },
+    "applicable_before_apply_admissible": {
+      "violates": "APPLICABLE only with policy_state APPLY_ADMISSIBLE",
+      "base": "remediated_apply_admissible",
+      "patch": {"set": {"policy_state": "PROPOSE_ADMISSIBLE"}}
+    },
+    "patch_ref_with_none": {
+      "violates": "patch_ref is absent when patch_disposition is NONE",
+      "base": "exhausted",
+      "patch": {"set": {"patch_ref": "mod13:evidence:patch:0001"}}
+    },
+    "review_only_without_patch_ref": {
+      "violates": "patch_ref is required when patch_disposition is not NONE",
+      "base": "remediated_review_only",
+      "patch": {"remove": ["patch_ref"]}
+    },
+    "policy_evaluated_without_repair": {
+      "violates": "policy_state leaves NOT_EVALUATED only when status is REMEDIATED",
+      "base": "exhausted",
+      "patch": {"set": {"policy_state": "PROPOSE_ADMISSIBLE"}}
+    },
+    "review_only_without_remediated": {
+      "violates": "REVIEW_ONLY only when status is REMEDIATED",
+      "base": "exhausted",
+      "patch": {"set": {"patch_disposition": "REVIEW_ONLY", "patch_ref": "mod13:evidence:patch:0001"}}
+    },
+    "remediated_not_admissible_without_patch_ref": {
+      "violates": "a REMEDIATED session keeps its patch_ref even when policy did not admit it (DEC-017)",
+      "base": "not_admissible",
+      "patch": {"remove": ["patch_ref"]}
+    },
+    "remediated_policy_error_with_none_disposition": {
+      "violates": "a REMEDIATED session is REVIEW_ONLY or APPLICABLE, never NONE (DEC-017)",
+      "base": "policy_error",
+      "patch": {"set": {"patch_disposition": "NONE"}}
+    },
+
+    "error_without_envelope": {
+      "violates": "status ERROR requires an error envelope",
+      "base": "error_evidence_unavailable",
+      "patch": {"remove": ["error"]}
+    },
+    "bad_unresolved_type": {
+      "violates": "unresolved is a boolean",
+      "base": "accepted",
+      "patch": {"set": {"unresolved": "yes"}}
+    }
+  },
+  "valid_lists": {
+    "unresolved_for_run": {
+      "description": "GET /api/v1/remediations?run_id=secqdevops-run-7f3a&unresolved=true",
+      "body": {
+        "run_id": "secqdevops-run-7f3a",
+        "items": [
+          {
+            "schema_version": "v1.0-draft",
+            "remediation_id": "rem-wf-7f3a-0005",
+            "run_id": "secqdevops-run-7f3a",
+            "status": "EXHAUSTED",
+            "validation_state": null,
+            "validation_level": "TESTED_LOCAL",
+            "policy_state": "NOT_EVALUATED",
+            "patch_disposition": "NONE",
+            "unresolved": true,
+            "created_at": "2026-12-11T10:05:00Z",
+            "updated_at": "2026-12-11T10:06:30Z"
+          }
+        ]
+      }
+    }
+  },
+  "errors": {
+    "AUTHENTICATION_REQUIRED": {
+      "http_status": 401,
+      "body": {"error_code": "AUTHENTICATION_REQUIRED", "message": "missing credentials", "remediation_id": null, "run_id": null, "retryable": false}
+    },
+    "AUTHENTICATION_INVALID": {
+      "http_status": 401,
+      "body": {"error_code": "AUTHENTICATION_INVALID", "message": "credentials not accepted", "remediation_id": null, "run_id": null, "retryable": false}
+    },
+    "REMEDIATION_FORBIDDEN": {
+      "http_status": 403,
+      "body": {"error_code": "REMEDIATION_FORBIDDEN", "message": "identity is not allowed to create sessions or authorize", "remediation_id": null, "run_id": null, "retryable": false}
+    },
+    "REQUEST_VALIDATION_ERROR": {
+      "http_status": 422,
+      "body": {"error_code": "REQUEST_VALIDATION_ERROR", "message": "validation_profile is required", "remediation_id": "rem-wf-7f3a-0001", "run_id": "secqdevops-run-7f3a", "retryable": false}
+    },
+    "REMEDIATION_ID_CONFLICT": {
+      "http_status": 409,
+      "body": {"error_code": "REMEDIATION_ID_CONFLICT", "message": "remediation_id already used with a different request body", "remediation_id": "rem-wf-7f3a-0001", "run_id": "secqdevops-run-7f3a", "retryable": false}
+    },
+    "AUTHORIZATION_ID_CONFLICT": {
+      "http_status": 409,
+      "body": {"error_code": "AUTHORIZATION_ID_CONFLICT", "message": "authorization_id already used with a different body", "remediation_id": "rem-wf-7f3a-0001", "run_id": "secqdevops-run-7f3a", "retryable": false}
+    },
+    "CANDIDATE_UNSUPPORTED": {
+      "http_status": 422,
+      "body": {"error_code": "CANDIDATE_UNSUPPORTED", "message": "candidate.type is not supported in v1", "remediation_id": "rem-wf-7f3a-0001", "run_id": "secqdevops-run-7f3a", "retryable": false}
+    },
+    "CANDIDATE_UNRESOLVABLE": {
+      "http_status": null,
+      "where": "resource.error with status ERROR (found after 202)",
+      "body": {"error_code": "CANDIDATE_UNRESOLVABLE", "message": "source_ref could not be resolved", "remediation_id": "rem-wf-7f3a-0001", "run_id": "secqdevops-run-7f3a", "retryable": false}
+    },
+    "CANDIDATE_DIGEST_MISMATCH": {
+      "http_status": null,
+      "where": "resource.error with status ERROR (found after 202)",
+      "body": {"error_code": "CANDIDATE_DIGEST_MISMATCH", "message": "resolved candidate digest differs from the request", "remediation_id": "rem-wf-7f3a-0001", "run_id": "secqdevops-run-7f3a", "retryable": false}
+    },
+    "EVIDENCE_UNAVAILABLE": {
+      "http_status": null,
+      "where": "resource.error with status ERROR (found after 202)",
+      "body": {"error_code": "EVIDENCE_UNAVAILABLE", "message": "evidence could not be resolved or registered", "remediation_id": "rem-wf-7f3a-0001", "run_id": "secqdevops-run-7f3a", "retryable": true}
+    },
+    "VALIDATOR_PROFILE_UNKNOWN": {
+      "http_status": 422,
+      "body": {"error_code": "VALIDATOR_PROFILE_UNKNOWN", "message": "validation_profile is not registered", "remediation_id": "rem-wf-7f3a-0001", "run_id": "secqdevops-run-7f3a", "retryable": false}
+    },
+    "CONTEXT_NOT_ALLOWED": {
+      "http_status": 422,
+      "body": {"error_code": "CONTEXT_NOT_ALLOWED", "message": "context value is not in the deployment allow-list", "remediation_id": "rem-wf-7f3a-0001", "run_id": "secqdevops-run-7f3a", "retryable": false}
+    },
+    "CAPACITY_EXCEEDED": {
+      "http_status": 429,
+      "body": {"error_code": "CAPACITY_EXCEEDED", "message": "concurrent session cap reached", "remediation_id": "rem-wf-7f3a-0001", "run_id": "secqdevops-run-7f3a", "retryable": true}
+    },
+    "INTERNAL_ERROR": {
+      "http_status": 500,
+      "body": {"error_code": "INTERNAL_ERROR", "message": "unexpected failure", "remediation_id": null, "run_id": null, "retryable": true}
+    },
+    "REMEDIATION_NOT_FOUND": {
+      "http_status": 404,
+      "body": {"error_code": "REMEDIATION_NOT_FOUND", "message": "no such remediation", "remediation_id": "rem-wf-7f3a-9999", "run_id": null, "retryable": false}
+    },
+    "REMEDIATION_STATE_CONFLICT": {
+      "http_status": 409,
+      "body": {"error_code": "REMEDIATION_STATE_CONFLICT", "message": "authorizations are only valid while status is REMEDIATED", "remediation_id": "rem-wf-7f3a-0005", "run_id": "secqdevops-run-7f3a", "retryable": false}
+    }
+  }
+}

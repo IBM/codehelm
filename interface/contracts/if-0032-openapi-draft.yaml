@@ -1,0 +1,791 @@
+openapi: 3.1.0
+info:
+  title: MOD-07 IF-0032 / SC-0032 Remediation Workflow API
+  version: v1.0-draft
+  description: >
+    DRAFT proposed by MOD-07 (contract owner, ICD sections 2 and 3.1) for review by the
+    MOD-04 owner.
+
+    Endpoint paths, transport and authentication are NOT consortium-frozen. HTTP Bearer is a
+    development adapter only; platform IAM, OIDC, mTLS or service-mesh identity may replace
+    it without changing IF-0032. /health and /ready are operational probes outside IF-0032.
+
+
+    Style: the request is strict (unknown fields are rejected). Clients MUST tolerate unknown
+    fields and unknown enum values in responses (ICD additive-change rule), for example a
+    future `status` value for externally validated tests.
+
+
+    Values marked PROVISIONAL depend on open questions (see x-open-questions) and are not
+    agreed. Example identifiers, refs and decision values are illustrative; real formats are
+    set by MOD-04 (ids), MOD-13 (refs) and MOD-12 (decisions).
+  x-contract-owner: MOD-07
+  x-interface: IF-0032
+  x-schema: SC-0032
+  x-open-questions:
+    provisional_values: >
+      requested_action, context.lifecycle_stage, context.assurance_profile (Q-M12-4, 5, 6;
+      Q-M4-8), remediation_id format (Q-M4-10), how tests reach MOD-07 (validation_profile
+      versus a possible test_ref, DEC-016, Q-M4-4), authorization fields (Q-M4-7).
+servers:
+  - url: http://localhost:8070
+    description: Local development only. No port is agreed.
+security:
+  - DevelopmentBearer: []
+paths:
+  /api/v1/remediations:
+    post:
+      operationId: submitRemediation
+      summary: Submit a remediation request
+      description: >
+        Idempotent on `remediation_id`. The first accepted request returns 202. Repeating
+        the same id with the same canonical body (RFC 8785 JCS form, hashed with SHA-256)
+        returns 200 with the current resource. The same id with a different body returns 409
+        `REMEDIATION_ID_CONFLICT`. Checks that need only the request (schema, candidate type,
+        profile name, allow-listed context values) fail here with a 4xx. Checks that need
+        the candidate or evidence to be fetched (digest, reference, evidence) happen after
+        202 and are reported through `status = ERROR` and `error` on the resource.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RemediationRequest'
+      responses:
+        '202':
+          description: Accepted. Poll `GET /api/v1/remediations/{remediation_id}`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemediationResult'
+        '200':
+          description: Same id and same canonical body already accepted. Current resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemediationResult'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: '`REMEDIATION_ID_CONFLICT`: same id, different body.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: >
+            `REQUEST_VALIDATION_ERROR`, `CANDIDATE_UNSUPPORTED`, `VALIDATOR_PROFILE_UNKNOWN`
+            or `CONTEXT_NOT_ALLOWED`. Not retryable without changing the request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: '`CAPACITY_EXCEEDED`. Retryable with the same body.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      operationId: listRemediations
+      summary: List sessions for a run (stop-the-line input)
+      description: >
+        With `unresolved=true`, returns only sessions whose `unresolved` flag is true.
+        MOD-04 decides which of them stop the line (Q-M4-5).
+      parameters:
+        - name: run_id
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/RunId'
+        - name: unresolved
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Sessions for the run.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemediationList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          description: '`REQUEST_VALIDATION_ERROR`, for example a missing `run_id`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/remediations/{remediation_id}:
+    get:
+      operationId: getRemediation
+      summary: Current status and, when complete, the result
+      parameters:
+        - $ref: '#/components/parameters/RemediationIdPath'
+      responses:
+        '200':
+          description: Current resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemediationResult'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/remediations/{remediation_id}/authorizations:
+    post:
+      operationId: authorizeRemediation
+      summary: Re-evaluate with new evidence (approval or exception reference)
+      description: >
+        Requests the APPLY evaluation from `PROPOSE_ADMISSIBLE`, or a new PROPOSE evaluation
+        from `PENDING_APPROVAL` or `NOT_ADMISSIBLE`. MOD-07 derives which one from the
+        session state; the caller does not choose. A re-evaluation always uses a new MOD-12
+        request id. Idempotent on `authorization_id`: same id and body gives the same outcome
+        and no second MOD-12 call; same id with a different body returns 409
+        `AUTHORIZATION_ID_CONFLICT`. Only valid while `status = REMEDIATED` and `policy_state`
+        is not yet `APPLY_ADMISSIBLE`; otherwise 409 `REMEDIATION_STATE_CONFLICT`. An unknown
+        `remediation_id` returns 404 `REMEDIATION_NOT_FOUND`. PROVISIONAL (Q-M4-7).
+      parameters:
+        - $ref: '#/components/parameters/RemediationIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthorizationRequest'
+      responses:
+        '202':
+          description: Accepted. Poll the resource for the new policy state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemediationResult'
+        '200':
+          description: Same `authorization_id` and body already processed. Current resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemediationResult'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: '`AUTHORIZATION_ID_CONFLICT` or `REMEDIATION_STATE_CONFLICT`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: '`REQUEST_VALIDATION_ERROR`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/remediations/{remediation_id}/cancel:
+    post:
+      operationId: cancelRemediation
+      summary: Cancel a queued or running session (optional operation)
+      parameters:
+        - $ref: '#/components/parameters/RemediationIdPath'
+      responses:
+        '200':
+          description: Session is `CANCELLED`, or was already terminal (resource returned unchanged).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemediationResult'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /health:
+    get:
+      operationId: health
+      summary: Process liveness (unauthenticated probe)
+      security: []
+      responses:
+        '200':
+          description: Process is live.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Probe'
+  /ready:
+    get:
+      operationId: ready
+      summary: Readiness (unauthenticated probe)
+      security: []
+      responses:
+        '200':
+          description: Ready to accept requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Probe'
+        '503':
+          description: Not ready.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Probe'
+components:
+  securitySchemes:
+    DevelopmentBearer:
+      type: http
+      scheme: bearer
+      description: Opaque development token. Replaceable by platform identity. Never logged.
+  parameters:
+    RemediationIdPath:
+      name: remediation_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/RemediationId'
+  responses:
+    Unauthenticated:
+      description: '`AUTHENTICATION_REQUIRED` or `AUTHENTICATION_INVALID`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Forbidden:
+      description: >
+        `REMEDIATION_FORBIDDEN`. Only the MOD-04 identity (or an authorised development
+        workflow) may create sessions or call `authorizations`.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    NotFound:
+      description: '`REMEDIATION_NOT_FOUND`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    InternalError:
+      description: '`INTERNAL_ERROR`. Retryable. A technical error never becomes an approval.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+  schemas:
+    RemediationId:
+      type: string
+      pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$'
+      description: Created by MOD-04, also the idempotency key. PROVISIONAL format (Q-M4-10).
+    RunId:
+      type: string
+      minLength: 1
+      maxLength: 253
+      description: MOD-04 pipeline run (Argo workflow name).
+    Digest:
+      type: string
+      pattern: '^sha256:[0-9a-f]{64}$'
+      description: >
+        sha256 of the bytes exactly as resolved, with no newline normalisation by MOD-07.
+        Canonical definition to be confirmed with MOD-12 (Q-M12-8).
+    Timestamp:
+      type: string
+      format: date-time
+    EvidenceRef:
+      type: string
+      minLength: 1
+      description: MOD-13 reference. Format set by MOD-13 (Q-M4-12, 13).
+    RemediationRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - schema_version
+        - remediation_id
+        - run_id
+        - context
+        - trigger
+        - candidate
+        - requested_action
+        - validation_profile
+      properties:
+        schema_version:
+          type: string
+          const: v1.0-draft
+        remediation_id:
+          $ref: '#/components/schemas/RemediationId'
+        run_id:
+          $ref: '#/components/schemas/RunId'
+        context:
+          $ref: '#/components/schemas/RequestContext'
+        trigger:
+          $ref: '#/components/schemas/Trigger'
+        candidate:
+          $ref: '#/components/schemas/Candidate'
+        requested_action:
+          type: string
+          enum: [REPAIR_SOURCE]
+          description: >
+            MOD-07 vocabulary, mapped to the MOD-12 action by deployment configuration.
+            PROVISIONAL (Q-M12-5).
+        validation_profile:
+          type: string
+          minLength: 1
+          description: >
+            Name that selects the validation: no tests (STATIC), supplied tests run by MOD-07
+            (TESTED_LOCAL), or tests run by another module (TESTED_EXTERNAL, not built in v1).
+            The tests belong to the end user. Unknown name gives 422
+            `VALIDATOR_PROFILE_UNKNOWN`. PROVISIONAL: whether tests are registered in the
+            profile or sent per request (DEC-016, Q-M4-4).
+        evidence_refs:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceRef'
+          description: Supporting MOD-13 references (findings, test report).
+        constraints:
+          $ref: '#/components/schemas/Constraints'
+        callback:
+          type: object
+          description: Optional notification target, reserved for a later event variant.
+          additionalProperties: true
+    RequestContext:
+      type: object
+      additionalProperties: false
+      required: [environment, pilot, assurance_profile, lifecycle_stage]
+      properties:
+        environment:
+          type: string
+          minLength: 1
+          description: Checked against a deployment allow-list. PROVISIONAL (Q-M4-8).
+        pilot:
+          type: string
+          minLength: 1
+          description: Checked against a deployment allow-list. PROVISIONAL (Q-M4-8).
+        assurance_profile:
+          type: string
+          minLength: 1
+          description: Checked against a deployment allow-list. PROVISIONAL (Q-M4-8).
+        release_id:
+          type: string
+          minLength: 1
+        lifecycle_stage:
+          type: string
+          enum: [CODE, TEST]
+          description: >
+            Stage at which remediation executes. Not the origin stage of the trigger.
+            Only TEST has a MOD-12 rule today (Q-M12-4). PROVISIONAL.
+    Trigger:
+      type: object
+      additionalProperties: false
+      required: [type, finding_refs, origin_stage, observed_at]
+      properties:
+        type:
+          type: string
+          enum:
+            - MOD02_FINDING
+            - MOD06_FINDING
+            - TEST_FAILURE
+            - QUALITY_CHECK
+            - OPERATIONAL_ALERT
+            - GATE_FAIL
+        finding_refs:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceRef'
+        origin_stage:
+          type: string
+          enum: [CODE, BUILD, TEST, DEPLOY, RELEASE, OPERATE, MONITOR]
+          description: >
+            Stage where the trigger arose. OPERATE and MONITOR are allowed. This value is NOT
+            sent to MOD-12 as the policy stage; the execution stage in `context` is used.
+        observed_at:
+          $ref: '#/components/schemas/Timestamp'
+        gate_id:
+          type: string
+          minLength: 1
+        policy_decision_ref:
+          $ref: '#/components/schemas/EvidenceRef'
+      allOf:
+        - if:
+            properties:
+              type:
+                const: GATE_FAIL
+            required: [type]
+          then:
+            required: [gate_id, policy_decision_ref]
+          else:
+            properties:
+              finding_refs:
+                minItems: 1
+    Candidate:
+      type: object
+      additionalProperties: false
+      required: [type, digest]
+      properties:
+        type:
+          type: string
+          enum: [SINGLE_FILE_PYTHON]
+          description: >
+            One UTF-8 Python source file. Any other value gives 422 `CANDIDATE_UNSUPPORTED`.
+        source_ref:
+          $ref: '#/components/schemas/SourceRef'
+        content:
+          type: string
+          description: Inline source. Development workflow only. Production uses `source_ref`.
+        digest:
+          $ref: '#/components/schemas/Digest'
+      anyOf:
+        - required: [source_ref]
+        - required: [content]
+    SourceRef:
+      type: object
+      additionalProperties: false
+      required: [uri, revision, path]
+      properties:
+        uri:
+          type: string
+          minLength: 1
+          description: Resolved only through a deployment allow-list of schemes and hosts.
+        revision:
+          type: string
+          minLength: 1
+        path:
+          type: string
+          pattern: '^(?!/)(?!.*(^|/)\.\.(/|$)).+\.py$'
+          description: Exactly one relative path, no `..`, ending in `.py`.
+    Constraints:
+      type: object
+      additionalProperties: false
+      description: May only tighten the deployment limits, never loosen them.
+      properties:
+        max_iterations:
+          type: integer
+          minimum: 1
+        timeout_s:
+          type: integer
+          minimum: 1
+        strategy:
+          type: string
+          minLength: 1
+        max_patch_bytes:
+          type: integer
+          minimum: 1
+    AuthorizationRequest:
+      type: object
+      additionalProperties: false
+      description: PROVISIONAL (Q-M4-7). Who supplies the approval or exception reference is open.
+      required: [authorization_id, approval_refs]
+      properties:
+        authorization_id:
+          type: string
+          minLength: 8
+          maxLength: 128
+        approval_refs:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/EvidenceRef'
+          description: Approval or exception records registered in MOD-13.
+        evidx_id:
+          type: string
+          minLength: 1
+          description: >
+            Optional. Only if MOD-12 or MOD-13 require an EVIDX that MOD-04 created (IF-0072).
+    RemediationResult:
+      type: object
+      description: >
+        Resource returned by submit, get, cancel and authorizations. Unknown fields must be
+        tolerated by clients. Cross-field rules (allOf below) are part of the contract.
+      required:
+        - schema_version
+        - remediation_id
+        - run_id
+        - status
+        - policy_state
+        - patch_disposition
+        - unresolved
+        - created_at
+        - updated_at
+      properties:
+        schema_version:
+          type: string
+        remediation_id:
+          $ref: '#/components/schemas/RemediationId'
+        run_id:
+          $ref: '#/components/schemas/RunId'
+        status:
+          type: string
+          enum:
+            - ACCEPTED
+            - RUNNING
+            - NOT_REPRODUCED
+            - REMEDIATED
+            - EXHAUSTED
+            - NO_ADMISSIBLE_REPAIR
+            - ERROR
+            - CANCELLED
+          description: >
+            Technical outcome. NOT_REPRODUCED means every validator in the profile passed on
+            the original candidate. It does not mean the triggering finding is resolved.
+            Clients must tolerate new values.
+        validation_state:
+          type: [object, 'null']
+          description: Null until validation has run.
+          additionalProperties: false
+          required: [passed, validators, remaining_failures]
+          properties:
+            passed:
+              type: boolean
+            validators:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [name, passed]
+                properties:
+                  name:
+                    type: string
+                  passed:
+                    type: boolean
+            remaining_failures:
+              type: array
+              items:
+                type: string
+        validation_level:
+          type: [string, 'null']
+          enum: [STATIC, TESTED_LOCAL, TESTED_EXTERNAL, null]
+          description: >
+            How strongly the result was validated (DEC-014). STATIC: syntax and static rules
+            only. A STATIC result is never APPLICABLE (DEC-015). Null until validation has run.
+        policy_state:
+          type: string
+          enum:
+            - NOT_EVALUATED
+            - PROPOSE_ADMISSIBLE
+            - PENDING_APPROVAL
+            - APPLY_ADMISSIBLE
+            - NOT_ADMISSIBLE
+            - POLICY_ERROR
+        policy_outcomes:
+          type: array
+          items:
+            $ref: '#/components/schemas/PolicyOutcome'
+        patch_disposition:
+          type: string
+          enum: [NONE, REVIEW_ONLY, APPLICABLE]
+          description: >
+            REVIEW_ONLY: a proposal for a developer to review. APPLICABLE: MOD-04 may
+            re-introduce the patch automatically. NONE otherwise.
+        patch_ref:
+          $ref: '#/components/schemas/EvidenceRef'
+        apply_ref:
+          $ref: '#/components/schemas/EvidenceRef'
+        evidence_refs:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceRef'
+        unresolved:
+          type: boolean
+          description: >
+            True for every session except CANCELLED and any session whose
+            `patch_disposition` is APPLICABLE. Proposal (Q-M4-5).
+        digests:
+          type: object
+          additionalProperties: false
+          properties:
+            original:
+              $ref: '#/components/schemas/Digest'
+            repaired:
+              $ref: '#/components/schemas/Digest'
+            patch:
+              $ref: '#/components/schemas/Digest'
+        termination_reason:
+          type: string
+        strategy:
+          type: string
+        attempts:
+          type: array
+          description: Digests and pass/fail only. No code.
+          items:
+            $ref: '#/components/schemas/Attempt'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        updated_at:
+          $ref: '#/components/schemas/Timestamp'
+        error:
+          $ref: '#/components/schemas/ErrorEnvelope'
+      allOf:
+        - if:
+            properties:
+              patch_disposition:
+                const: NONE
+            required: [patch_disposition]
+          then:
+            properties:
+              patch_ref: false
+              apply_ref: false
+          else:
+            required: [patch_ref]
+        - if:
+            properties:
+              patch_disposition:
+                const: APPLICABLE
+            required: [patch_disposition]
+          then:
+            required: [apply_ref, validation_level]
+            properties:
+              policy_state:
+                const: APPLY_ADMISSIBLE
+              status:
+                const: REMEDIATED
+              validation_level:
+                enum: [TESTED_LOCAL, TESTED_EXTERNAL]
+          else:
+            properties:
+              apply_ref: false
+        - if:
+            properties:
+              patch_disposition:
+                const: REVIEW_ONLY
+            required: [patch_disposition]
+          then:
+            properties:
+              status:
+                const: REMEDIATED
+        - if:
+            properties:
+              status:
+                const: REMEDIATED
+            required: [status]
+          then:
+            properties:
+              patch_disposition:
+                enum: [REVIEW_ONLY, APPLICABLE]
+          else:
+            properties:
+              policy_state:
+                const: NOT_EVALUATED
+              patch_disposition:
+                const: NONE
+        - if:
+            properties:
+              status:
+                const: ERROR
+            required: [status]
+          then:
+            required: [error]
+    PolicyOutcome:
+      type: object
+      additionalProperties: false
+      required: [mode, decision, evaluated_at]
+      properties:
+        mode:
+          type: string
+          enum: [PROPOSE, APPLY]
+        decision:
+          type: [string, 'null']
+          description: MOD-12 decision (PASS, FAIL, WARN, EXCEPTION), or null on a policy error.
+        decision_id:
+          type: [string, 'null']
+        ar_0039_ref:
+          type: [string, 'null']
+          description: AR-0039 reference registered by MOD-12. Not re-registered by MOD-07.
+        policy_pack_version:
+          type: [string, 'null']
+        required_actions:
+          type: array
+          items:
+            type: string
+        error_code:
+          type: [string, 'null']
+          description: Set when the evaluation failed technically (fail-closed, never an approval).
+        evaluated_at:
+          $ref: '#/components/schemas/Timestamp'
+    Attempt:
+      type: object
+      additionalProperties: false
+      required: [index, candidate_digest, passed]
+      properties:
+        index:
+          type: integer
+          minimum: 0
+          description: 0 is the initial candidate; 1 and above are repairs.
+        candidate_digest:
+          $ref: '#/components/schemas/Digest'
+        passed:
+          type: boolean
+        failure_info:
+          type: [string, 'null']
+    RemediationList:
+      type: object
+      required: [run_id, items]
+      properties:
+        run_id:
+          $ref: '#/components/schemas/RunId'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RemediationResult'
+    ErrorEnvelope:
+      type: object
+      required: [error_code, message, retryable]
+      properties:
+        error_code:
+          type: string
+          enum:
+            - AUTHENTICATION_REQUIRED
+            - AUTHENTICATION_INVALID
+            - REMEDIATION_FORBIDDEN
+            - REQUEST_VALIDATION_ERROR
+            - REMEDIATION_ID_CONFLICT
+            - AUTHORIZATION_ID_CONFLICT
+            - CANDIDATE_UNSUPPORTED
+            - CANDIDATE_UNRESOLVABLE
+            - CANDIDATE_DIGEST_MISMATCH
+            - EVIDENCE_UNAVAILABLE
+            - VALIDATOR_PROFILE_UNKNOWN
+            - CONTEXT_NOT_ALLOWED
+            - CAPACITY_EXCEEDED
+            - INTERNAL_ERROR
+            - REMEDIATION_NOT_FOUND
+            - REMEDIATION_STATE_CONFLICT
+          description: >
+            Stable codes (plan section 5.4, DEC-018). REMEDIATION_NOT_FOUND (404) and
+            REMEDIATION_STATE_CONFLICT (409) were chosen by MOD-07 and are not yet seen by
+            MOD-04. CANDIDATE_UNRESOLVABLE, CANDIDATE_DIGEST_MISMATCH and
+            EVIDENCE_UNAVAILABLE are reported inside a resource with `status = ERROR`, because
+            they are found after 202.
+        message:
+          type: string
+          description: Never contains tokens or candidate code.
+        remediation_id:
+          type: [string, 'null']
+        run_id:
+          type: [string, 'null']
+        retryable:
+          type: boolean
+    Probe:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
